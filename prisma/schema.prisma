@@ -1,0 +1,130 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Preset {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  schema      Json
+  tags        Json?
+  workspaceId String
+  createdById String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation("PresetCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  activeWorkspaceId String?
+  activeWorkspace   Workspace?      @relation("ActiveWorkspace", fields: [activeWorkspaceId], references: [id])
+  ownedWorkspaces   Workspace[]     @relation("OwnedWorkspaces")
+  memberships       WorkspaceMember[]
+  createdPresets    Preset[]        @relation("PresetCreatedBy")
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model Workspace {
+  id        String         @id @default(cuid())
+  name      String
+  slug      String         @unique
+  plan      WorkspacePlan  @default(FREE)
+  maxPresets     Int       @default(5)
+  maxRowsPerRun  Int       @default(100000)
+  dailyRowsLimit Int       @default(500000)
+  rowsUsedToday  Int       @default(0)
+  rowsResetAt    DateTime?
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  stripePriceId        String?
+  stripeStatus WorkspaceSubscriptionStatus @default(INACTIVE)
+  ownerId   String
+  owner     User           @relation("OwnedWorkspaces", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   WorkspaceMember[]
+  presets   Preset[]
+  activeUsers User[]       @relation("ActiveWorkspace")
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+enum WorkspacePlan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum WorkspaceSubscriptionStatus {
+  INACTIVE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole @default(OWNER)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
